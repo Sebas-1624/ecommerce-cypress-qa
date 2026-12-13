@@ -20,17 +20,33 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install frontend dependencies
-        run: npm ci --prefix frontend
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix frontend
 
-      - name: Run Cypress tests
-        uses: cypress-io/github-action@v6
-        with:
-          start: npm run frontend, npm run backend
-          wait-on: 'http://localhost:3000, http://localhost:3001/products'
-          wait-on-timeout: 180
+      - name: Start store and mock API
+        run: |
+          npm run frontend > frontend.log 2>&1 &
+          npm run backend > backend.log 2>&1 &
         env:
           BROWSER: none
+
+      - name: Wait for servers
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:3000 && curl -sf -o /dev/null http://localhost:3001/products; then
+              echo "Servers are up"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Servers did not start in time"
+          cat frontend.log backend.log
+          exit 1
+
+      - name: Run Cypress tests
+        run: npx cypress run
 
       - name: Upload screenshots on failure
         if: failure()
